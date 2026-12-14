@@ -36,7 +36,9 @@
     const playIcon='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
     const pauseIcon='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
     const soundIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M17 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"/></svg>';
-    let tracks=[];let player=new Audio();let activeObjectUrl=null;
+    let tracks=[];let player=new Audio();let activeObjectUrl=null;const draftStorageKey='mi-sala-draft-v1';let draftMeta=null;
+    try{const params=new URLSearchParams(location.search);const draft=params.get('draft');if(draft){draftMeta=JSON.parse(draft);localStorage.setItem(draftStorageKey,JSON.stringify(draftMeta));params.delete('draft');const query=params.toString();history.replaceState(null,'',location.pathname+(query?'?'+query:'')+location.hash)}else draftMeta=JSON.parse(localStorage.getItem(draftStorageKey)||'null')}catch{draftMeta=null}
+    function saveDraft(){try{const input=document.getElementById('playlistTitle');draftMeta={title:input?.value||'',tracks:tracks.map(t=>({filename:t.file.name,title:t.title}))};localStorage.setItem(draftStorageKey,JSON.stringify(draftMeta))}catch{}}
     const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function shell(title,sub){return `<div class="eyebrow">Tu espacio personal</div><section class="hero"><div><h1>${title}</h1><p>${sub}</p></div><div class="hero-orb">${musicIcon}</div></section>`}
     function showToast(message){const el=document.createElement('div');el.className='toast';el.textContent=message;document.body.appendChild(el);setTimeout(()=>el.remove(),2300)}
@@ -47,8 +49,9 @@
       <label class="field-label" for="playlistTitle">Título de la lista</label><input id="playlistTitle" class="text-input" maxlength="80" placeholder="Por ejemplo: canciones para ti">
       <div class="drop" id="drop"><div class="drop-icon">${musicIcon}</div><strong>Arrastra aquí tus grabaciones</strong><p>o elige archivos de audio desde tu dispositivo</p><label class="pick" for="fileInput">Seleccionar archivos</label><input id="fileInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple hidden><div class="hint">MP3, M4A, WAV y otros formatos de audio · Máximo 10 archivos</div></div>
       <div id="trackList" class="track-list"><div class="empty">Aún no has añadido grabaciones.</div></div>
-      <div class="actions"><button id="createButton" class="primary" disabled>Crear lista y enlace&nbsp; ↗</button><span class="status" id="status">Añade de 4 a 10 grabaciones.</span></div><div id="shareResult"></div></section>
+      <div class="actions"><button id="createButton" class="primary" disabled>Crear lista y enlace&nbsp; ↗</button><span class="status" id="status">Añade 4 o 5 grabaciones.</span></div><div id="shareResult"></div></section>
       <section class="card side-card"><h3>Así de fácil</h3><div class="steps"><div class="step"><span>1</span><div>Elige las grabaciones que quieres compartir.</div></div><div class="step"><span>2</span><div>Pon un título a la lista y a cada canción.</div></div><div class="step"><span>3</span><div>Crea un enlace y comparte el QR.</div></div></div><div class="privacy">Cualquiera que tenga el enlace podrá escuchar la lista. No aparece en ningún buscador.</div></section></div>`;
+      const playlistInput=document.getElementById('playlistTitle');if(draftMeta?.title)playlistInput.value=draftMeta.title;playlistInput.addEventListener('input',saveDraft);
       document.getElementById('fileInput').addEventListener('change',e=>addFiles([...e.target.files]));
       const drop=document.getElementById('drop');['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
       document.getElementById('createButton').addEventListener('click',createPlaylist);
@@ -58,27 +61,50 @@
     function addFiles(files){
       const valid=files.filter(f=>f.type.startsWith('audio/')||/\.(mp3|m4a|wav|ogg|flac|aac|webm)$/i.test(f.name));
       if(files.length!==valid.length)showToast('Elige archivos de audio.');
-      for(const file of valid){if(tracks.length>=10){showToast('La lista admite hasta diez grabaciones.');break}tracks.push({file,title:file.name.replace(/\.[^.]+$/,'')})}
+      for(const file of valid){if(tracks.length>=10){showToast('La lista admite hasta diez grabaciones.');break}const previous=draftMeta?.tracks?.find(item=>item.filename===file.name);tracks.push({file,title:previous?.title||file.name.replace(/\.[^.]+$/,'')})}
+      saveDraft();
       renderTrackList();
     }
     function renderTrackList(){
       const list=document.getElementById('trackList');if(!list)return;
       if(!tracks.length)list.innerHTML='<div class="empty">Aún no has añadido grabaciones.</div>';
       else list.innerHTML=tracks.map((t,i)=>`<div class="track-row"><span class="track-num">${String(i+1).padStart(2,'0')}</span><div class="track-meta"><input class="track-name" aria-label="Título de la grabación ${i+1}" maxlength="100" value="${esc(t.title)}" data-title="${i}"><div class="filename">${esc(t.file.name)}</div></div><button class="remove" type="button" title="Quitar grabación" data-remove="${i}">×</button></div>`).join('');
-      list.querySelectorAll('[data-title]').forEach(el=>el.addEventListener('input',e=>tracks[+e.target.dataset.title].title=e.target.value));
-      list.querySelectorAll('[data-remove]').forEach(el=>el.addEventListener('click',e=>{tracks.splice(+e.currentTarget.dataset.remove,1);renderTrackList()}));
+      list.querySelectorAll('[data-title]').forEach(el=>el.addEventListener('input',e=>{tracks[+e.target.dataset.title].title=e.target.value;saveDraft()}));
+      list.querySelectorAll('[data-remove]').forEach(el=>el.addEventListener('click',e=>{tracks.splice(+e.currentTarget.dataset.remove,1);saveDraft();renderTrackList()}));
       const ready=tracks.length>=4&&tracks.length<=10;const button=document.getElementById('createButton');if(button)button.disabled=!ready;
-      const status=document.getElementById('status');if(status)status.textContent=tracks.length>10?'Reduce la lista a diez grabaciones.':ready?'Lista para crear.':`Añade ${4-tracks.length} grabación${4-tracks.length===1?'':'es'} más.`;
+      const status=document.getElementById('status');if(status){const missing=4-tracks.length;status.textContent=tracks.length>10?'Reduce la lista a diez grabaciones.':ready?'Lista para crear.':`Añade ${missing} ${missing===1?'grabación':'grabaciones'} más.`}
     }
     async function createPlaylist(){
       const title=document.getElementById('playlistTitle').value.trim();if(!title){document.getElementById('playlistTitle').focus();showToast('Ponle un título a tu lista.');return}
-      const button=document.getElementById('createButton');const status=document.getElementById('status');button.disabled=true;button.textContent='Subiendo grabaciones…';status.textContent='Esto puede tardar un momento.';
+      const button=document.getElementById('createButton');const status=document.getElementById('status');button.disabled=true;button.textContent='Subiendo grabaciones…';status.textContent='Preparando la subida directa…';
       try{
         const uploaded=[];
-        for(const track of tracks){const response=await authorizedFetch(apiUrl('upload'),{method:'POST',headers:{'Content-Type':track.file.type||'application/octet-stream','X-File-Name':encodeURIComponent(track.file.name)},body:track.file});if(!response.ok)throw new Error(await errorMessage(response));const item=await response.json();uploaded.push({title:track.title.trim()||track.file.name,filename:track.file.name,mediaUrl:item.url,objectPath:item.path})}
+        for(let i=0;i<tracks.length;i++){
+          const track=tracks[i];const title=track.title.trim()||track.file.name;let item;
+          if(window.MI_SALA_API){
+            status.textContent=`Preparando grabación ${i+1} de ${tracks.length}…`;
+            const prepared=await authorizedFetch(apiUrl('prepare-upload'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:track.file.name})});if(!prepared.ok)throw new Error(await errorMessage(prepared));item=await prepared.json();
+            await uploadWithProgress(item.uploadUrl,track.file,fraction=>{status.textContent=`Grabación ${i+1} de ${tracks.length}: ${Math.round(fraction*100)} %`});
+            uploaded.push({title,filename:track.file.name,objectPath:item.path});
+          }else{
+            status.textContent=`Subiendo grabación ${i+1} de ${tracks.length}…`;
+            const response=await authorizedFetch(apiUrl('upload'),{method:'POST',headers:{'Content-Type':track.file.type||'application/octet-stream','X-File-Name':encodeURIComponent(track.file.name)},body:track.file});if(!response.ok)throw new Error(await errorMessage(response));item=await response.json();uploaded.push({title,filename:track.file.name,mediaUrl:item.url,objectPath:item.path});
+          }
+        }
+        status.textContent='Guardando la lista…';
         const response=await authorizedFetch(apiUrl('create'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,tracks:uploaded})});if(!response.ok)throw new Error(await errorMessage(response));
-        const saved=await response.json();showShare(saved);
+        const saved=await response.json();localStorage.removeItem(draftStorageKey);draftMeta=null;showShare(saved);
       }catch(error){status.textContent='No se pudo crear la lista.';status.classList.add('error');button.textContent='Reintentar creación';button.disabled=tracks.length<4||tracks.length>10;showToast(error.message||'Comprueba que el servidor esté activo.')}
+    }
+    function uploadWithProgress(url,file,onProgress){
+      return new Promise((resolve,reject)=>{
+        const xhr=new XMLHttpRequest();xhr.open('PUT',url,true);xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');xhr.timeout=600000;
+        xhr.upload.addEventListener('progress',event=>{if(event.lengthComputable)onProgress(event.loaded/event.total)});
+        xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){resolve();return}let message=`No se pudo guardar una grabación (${xhr.status}).`;try{const data=JSON.parse(xhr.responseText);message=data.error||data.message||message}catch{}reject(new Error(message))};
+        xhr.onerror=()=>reject(new Error('Se interrumpió la conexión con el almacenamiento. Inténtalo otra vez.'));
+        xhr.ontimeout=()=>reject(new Error('La subida tardó demasiado. Comprueba tu conexión e inténtalo otra vez.'));
+        xhr.send(file);
+      });
     }
     async function authorizedFetch(url,options){
       let key=sessionStorage.getItem('mi-sala-upload-key')||new URLSearchParams(location.hash.slice(1)).get('admin')||'';
@@ -112,6 +138,5 @@
   </script>
 </body>
 </html>
-
 
 
