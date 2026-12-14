@@ -49,7 +49,7 @@
       <label class="field-label" for="playlistTitle">Título de la lista</label><input id="playlistTitle" class="text-input" maxlength="80" placeholder="Por ejemplo: canciones para ti">
       <div class="drop" id="drop"><div class="drop-icon">${musicIcon}</div><strong>Arrastra aquí tus grabaciones</strong><p>o elige archivos de audio desde tu dispositivo</p><label class="pick" for="fileInput">Seleccionar archivos</label><input id="fileInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple hidden><div class="hint">MP3, M4A, WAV y otros formatos de audio · Máximo 10 archivos</div></div>
       <div id="trackList" class="track-list"><div class="empty">Aún no has añadido grabaciones.</div></div>
-      <div class="actions"><button id="createButton" class="primary" disabled>Crear lista y enlace&nbsp; ↗</button><span class="status" id="status">Añade 4 o 5 grabaciones.</span></div><div id="shareResult"></div></section>
+      <div class="actions"><button id="createButton" class="primary" disabled>Crear lista y enlace&nbsp; ↗</button><span class="status" id="status">Añade de 4 a 10 grabaciones.</span></div><div id="shareResult"></div></section>
       <section class="card side-card"><h3>Así de fácil</h3><div class="steps"><div class="step"><span>1</span><div>Elige las grabaciones que quieres compartir.</div></div><div class="step"><span>2</span><div>Pon un título a la lista y a cada canción.</div></div><div class="step"><span>3</span><div>Crea un enlace y comparte el QR.</div></div></div><div class="privacy">Cualquiera que tenga el enlace podrá escuchar la lista. No aparece en ningún buscador.</div></section></div>`;
       const playlistInput=document.getElementById('playlistTitle');if(draftMeta?.title)playlistInput.value=draftMeta.title;playlistInput.addEventListener('input',saveDraft);
       document.getElementById('fileInput').addEventListener('change',e=>addFiles([...e.target.files]));
@@ -94,11 +94,11 @@
         status.textContent='Guardando la lista…';
         const response=await authorizedFetch(apiUrl('create'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,tracks:uploaded})});if(!response.ok)throw new Error(await errorMessage(response));
         const saved=await response.json();localStorage.removeItem(draftStorageKey);draftMeta=null;showShare(saved);
-      }catch(error){status.textContent='No se pudo crear la lista.';status.classList.add('error');button.textContent='Reintentar creación';button.disabled=tracks.length<4||tracks.length>10;showToast(error.message||'Comprueba que el servidor esté activo.')}
+      }catch(error){status.textContent=error.message||'No se pudo crear la lista.';status.classList.add('error');button.textContent='Reintentar creación';button.disabled=tracks.length<4||tracks.length>10;showToast(error.message||'Comprueba que el servidor esté activo.')}
     }
     function uploadWithProgress(url,file,onProgress){
       return new Promise((resolve,reject)=>{
-        const xhr=new XMLHttpRequest();xhr.open('PUT',url,true);xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');xhr.timeout=600000;
+        const xhr=new XMLHttpRequest();xhr.open('POST',url,true);xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');xhr.timeout=600000;
         xhr.upload.addEventListener('progress',event=>{if(event.lengthComputable)onProgress(event.loaded/event.total)});
         xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){resolve();return}let message=`No se pudo guardar una grabación (${xhr.status}).`;try{const data=JSON.parse(xhr.responseText);message=data.error||data.message||message}catch{}reject(new Error(message))};
         xhr.onerror=()=>reject(new Error('Se interrumpió la conexión con el almacenamiento. Inténtalo otra vez.'));
